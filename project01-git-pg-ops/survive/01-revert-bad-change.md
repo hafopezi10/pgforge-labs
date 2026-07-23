@@ -19,10 +19,10 @@ git switch -c fix/bad-tune
 Open the OLTP template and set shared_buffers to something absurd for a 16GB host:
 
 ```bash
-vi config/postgresql/oltp-16.conf
+vi config/pgforge-1/postgresql.conf
 ```
 
-Change `shared_buffers = 4GB` to `shared_buffers = 128GB`. Save and quit with `:wq`.
+Change `shared_buffers = 256MB` to `shared_buffers = 128GB` - absurd for a 2GB test server. Save and quit with `:wq`.
 
 ```bash
 git add -u
@@ -48,7 +48,7 @@ Expected output (yours will differ):
 ```
 Updating 1bf5818..9ec2853
 Fast-forward
- config/postgresql/oltp-16.conf | 2 +-
+ config/pgforge-1/postgresql.conf | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 ```
 
@@ -79,7 +79,7 @@ The top one is the suspect. Inspect it:
 git show HEAD
 ```
 
-You will see `-shared_buffers = 4GB` and `+shared_buffers = 128GB`. Found it.
+You will see `-shared_buffers = 256MB` and `+shared_buffers = 128GB`. Found it.
 
 ### Step 2: Revert it - not reset
 
@@ -98,13 +98,15 @@ Expected output (yours will differ):
 ### Step 3: Prove the fix
 
 ```bash
-grep shared_buffers config/postgresql/oltp-16.conf
+grep '^shared_buffers' config/pgforge-1/postgresql.conf
 ```
 
 Expected output:
 ```
-shared_buffers = 4GB
+shared_buffers = 256MB
 ```
+
+Bonus reality check: had the bad value reached the server, PostgreSQL would refuse to start on restart - a 128GB shared_buffers cannot be allocated on a 2GB host. The repo caught it before the server ever saw it. That is the point of the review.
 
 Back to the safe value. **Stop your timer.**
 

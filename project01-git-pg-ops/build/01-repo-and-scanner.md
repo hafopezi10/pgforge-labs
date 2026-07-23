@@ -1,6 +1,6 @@
-# Build 1: Repo, Secret Scanner, First Commit (60 min)
+# Build 1: The Repo and the Secret Scanner (40 min)
 
-In this lab you create the pg-ops repository, install a secret scanner BEFORE any file enters it, and make your first commit - a real PostgreSQL tuning template.
+In this lab you create the pg-ops repository on your Mac and install a secret scanner BEFORE any file enters it. The server from Build 0 stays running - Build 2 pulls its real configs into this repo.
 
 All commands in this guide were tested on a Mac on 2026-07-22 (git 2.50.1, gitleaks 8.30.1). Outputs shown are real captured outputs.
 
@@ -151,10 +151,10 @@ EOF
 ## Step 7: Create the folder layout
 
 ```bash
-mkdir -p config/postgresql config/pg_hba scripts runbooks docs
+mkdir -p config/pgforge-1 scripts runbooks docs
 ```
 
-The structure the later projects will fill: `config/` for templates, `scripts/` for tools, `runbooks/` for procedures, `docs/` for decisions.
+One folder per server under `config/` - the server from Build 0 is pgforge-1. `scripts/` for tools, `runbooks/` for procedures, `docs/` for decisions.
 
 ## Step 8: Your first git status - learn to read it
 
@@ -177,71 +177,4 @@ nothing added to commit but untracked files present (use "git add" to track)
 
 Read it top to bottom: you are on `main`, no restore points exist yet, and `.gitignore` is **untracked** - on disk but Git is not watching it yet. The empty folders do not appear at all: Git tracks files, not folders.
 
-## Step 9: Import your first real template - clean it first
-
-Copy ONE real postgresql.conf tuning template you actually use into `config/postgresql/`. Name it by workload, for example `oltp-16.conf`:
-
-```bash
-cp /path/to/your/real/template.conf config/postgresql/oltp-16.conf
-```
-
-Now open it and clean it:
-
-```bash
-vi config/postgresql/oltp-16.conf
-```
-
-Remove anything private: hostnames, IPs, company names, passwords. Do this for EVERY file you bring in - private things get removed BEFORE the file enters the repo. Save and quit with `:wq`.
-
-## Step 10: Stage, then commit - your first restore point
-
-Stage both files. Name them one by one - it forces you to know exactly what is entering history:
-
-```bash
-git add .gitignore config/postgresql/oltp-16.conf
-```
-
-Check the zones moved:
-
-```bash
-git status
-```
-
-Expected output:
-```
-On branch main
-
-No commits yet
-
-Changes to be committed:
-  (use "git rm --cached <file>..." to unstage)
-	new file:   .gitignore
-	new file:   config/postgresql/oltp-16.conf
-```
-
-Both files are now staged - reviewed and queued. Commit:
-
-```bash
-git commit -m "feat: add OLTP PostgreSQL 16 tuning template and gitignore"
-```
-
-`-m` is the message. Write WHY, not what - the diff already shows what.
-
-Expected output (yours will differ). Note the gitleaks banner - the scanner runs on every commit, and "no leaks found" is it approving your commit:
-```
-    ○
-    │╲
-    │ ○
-    ○ ░
-    ░    gitleaks
-
-11:13PM INF 0 commits scanned.
-11:13PM INF scanned ~381 bytes (381 bytes) in 34.4ms
-11:13PM INF no leaks found
-[main (root-commit) aa13149] feat: add OLTP PostgreSQL 16 tuning template and gitignore
- 2 files changed, 21 insertions(+)
- create mode 100644 .gitignore
- create mode 100644 config/postgresql/oltp-16.conf
-```
-
-Your first restore point exists. Continue to Build 2.
+The repo is ready. Continue to Build 2, where the server's REAL configs come in.

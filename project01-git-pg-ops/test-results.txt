@@ -323,7 +323,8 @@ $ git filter-repo --invert-paths --path scripts/old-backup.cfg --force
 NOTICE: Removing 'origin' remote; see 'Why is my origin removed?'
         in the manual if you want to push back there.
         (was https://github.com/hafopezi10/pg-ops-guide-test.git)
-Parsed 8 commitsHEAD is now at cb4c398 Revert "perf: raise shared_buffers"
+
+Parsed 8 commitsHEAD is now at cb4c398 Revert "perf: raise shared_buffers"
 
 New history written in 0.06 seconds; now repacking/cleaning...
 Repacking your repo and cleaning out old unneeded objects
@@ -401,3 +402,142 @@ Fingerprint: scripts/creds.txt:github-pat:1
 [90m11:15PM[0m [32mINF[0m [1mscanned ~54 bytes (54 bytes) in 23.6ms[0m
 [90m11:15PM[0m [33mWRN[0m [1mleaks found: 1[0m
 EXIT=1
+
+=== SERVER TEST RUN (real PostgreSQL cluster) ===
+Date: Wed Jul 22 23:33:12 PDT 2026
+Instance: t3.small CentOS Stream 9, i-0d040e5c2cc59e1c2
+-----------------------------------------------
+STEP: S1: install PGDG repo
+$ sudo dnf install -y https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm 2>&1 | tail -3
+  pgdg-redhat-repo-42.0-66.rhel9PGDG.noarch                                     
+
+Complete!
+RESULT: PASS
+-----------------------------------------------
+STEP: S2: disable built-in postgresql module
+$ sudo dnf -qy module disable postgresql 2>&1 | tail -2
+ Fingerprint: D4BF 08AE 67A0 B4C7 A1DB CCD2 40BC A2B4 08B4 0D20
+ From       : /etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL
+RESULT: PASS
+-----------------------------------------------
+STEP: S3: install PostgreSQL 16 server
+$ sudo dnf install -y postgresql16-server 2>&1 | tail -3
+  postgresql16-server-16.14-2PGDG.rhel9.8.x86_64                                
+
+Complete!
+RESULT: PASS
+-----------------------------------------------
+STEP: S4: initialize the cluster
+$ sudo /usr/pgsql-16/bin/postgresql-16-setup initdb
+Initializing database ... OK
+
+RESULT: PASS
+-----------------------------------------------
+STEP: S5: enable and start
+$ sudo systemctl enable --now postgresql-16 && sudo systemctl status postgresql-16 --no-pager | head -5
+Created symlink /etc/systemd/system/multi-user.target.wants/postgresql-16.service → /usr/lib/systemd/system/postgresql-16.service.
+● postgresql-16.service - PostgreSQL 16 database server
+     Loaded: loaded (/usr/lib/systemd/system/postgresql-16.service; enabled; preset: disabled)
+     Active: active (running) since Thu 2026-07-23 06:33:55 UTC; 35ms ago
+       Docs: https://www.postgresql.org/docs/16/static/
+    Process: 5271 ExecStartPre=/usr/pgsql-16/bin/postgresql-16-check-db-dir ${PGDATA} (code=exited, status=0/SUCCESS)
+RESULT: PASS
+-----------------------------------------------
+STEP: S6: confirm version as postgres user
+$ sudo -u postgres /usr/pgsql-16/bin/psql -c 'SELECT version();' | head -3
+                                                  version                                                   
+------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.14 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-14), 64-bit
+RESULT: PASS
+-----------------------------------------------
+STEP: S7: locate the real config
+$ sudo -u postgres /usr/pgsql-16/bin/psql -tc 'SHOW config_file;'
+ /var/lib/pgsql/16/data/postgresql.conf
+
+RESULT: PASS
+-----------------------------------------------
+STEP: S8: current shared_buffers (default)
+$ sudo -u postgres /usr/pgsql-16/bin/psql -tc 'SHOW shared_buffers;'
+ 128MB
+
+RESULT: PASS
+-----------------------------------------------
+STEP: C1: pull the REAL postgresql.conf from the server into the repo
+$ ssh ... 'sudo cat /var/lib/pgsql/16/data/postgresql.conf' > config/pgforge-1/postgresql.conf
+825 lines pulled
+RESULT: PASS
+-----------------------------------------------
+STEP: C2: pull pg_hba.conf too
+$ ssh ... 'sudo cat /var/lib/pgsql/16/data/pg_hba.conf' > config/pgforge-1/pg_hba.conf
+122 lines pulled
+RESULT: PASS
+-----------------------------------------------
+STEP: C3: baseline commit
+$ git commit -m 'feat: baseline pgforge-1 configs as installed'
+9c18b84 feat: baseline pgforge-1 configs as installed
+RESULT: PASS
+-----------------------------------------------
+STEP: C4: tune in the REPO (work_mem 4MB->8MB, shared_buffers 128MB->256MB)
+$ git diff
+diff --git a/config/pgforge-1/postgresql.conf b/config/pgforge-1/postgresql.conf
+index 64e5323..2ccaa76 100644
+--- a/config/pgforge-1/postgresql.conf
++++ b/config/pgforge-1/postgresql.conf
+@@ -127,7 +127,7 @@ max_connections = 100			# (change requires restart)
+ 
+ # - Memory -
+ 
+-shared_buffers = 128MB			# min 128kB
++shared_buffers = 256MB			# min 128kB
+ 					# (change requires restart)
+ #huge_pages = try			# on, off, or try
+ 					# (change requires restart)
+@@ -138,7 +138,7 @@ shared_buffers = 128MB			# min 128kB
+ 					# (change requires restart)
+ # Caution: it is not advisable to set max_prepared_transactions nonzero unless
+ # you actively intend to use prepared transactions.
+-#work_mem = 4MB				# min 64kB
++work_mem = 8MB				# min 64kB
+ #hash_mem_multiplier = 2.0		# 1-1000.0 multiplier on hash table work_mem
+ #maintenance_work_mem = 64MB		# min 1MB
+ #autovacuum_work_mem = -1		# min 1MB, or -1 to use maintenance_work_mem
+RESULT: PASS
+-----------------------------------------------
+STEP: C5: push repo config back to the server
+$ cat config/pgforge-1/postgresql.conf | ssh ... 'sudo tee /var/lib/pgsql/16/data/postgresql.conf > /dev/null'
+RESULT: PASS
+-----------------------------------------------
+STEP: C6: reload (NOT restart)
+$ sudo systemctl reload postgresql-16
+RESULT: PASS
+-----------------------------------------------
+STEP: C7: work_mem changed after reload
+$ sudo -u postgres /usr/pgsql-16/bin/psql -tc 'SHOW work_mem;'
+ 8MB
+
+RESULT: PASS
+-----------------------------------------------
+STEP: C8: shared_buffers did NOT change after reload
+$ sudo -u postgres /usr/pgsql-16/bin/psql -tc 'SHOW shared_buffers;'
+ 128MB
+
+RESULT: PASS
+-----------------------------------------------
+STEP: C9: PostgreSQL knows a restart is pending
+$ sudo -u postgres /usr/pgsql-16/bin/psql -c 'SELECT name, setting, pending_restart FROM pg_settings WHERE pending_restart;'
+      name      | setting | pending_restart 
+----------------+---------+-----------------
+ shared_buffers | 16384   | t
+(1 row)
+
+RESULT: PASS
+-----------------------------------------------
+STEP: C10: restart
+$ sudo systemctl restart postgresql-16
+RESULT: PASS
+-----------------------------------------------
+STEP: C11: shared_buffers changed after restart
+$ sudo -u postgres /usr/pgsql-16/bin/psql -tc 'SHOW shared_buffers;'
+ 256MB
+
+RESULT: PASS
