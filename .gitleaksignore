@@ -1,0 +1,7 @@
+# Fake teaching token used in the SURVIVE 2 credential-leak drill.
+# Allowlisted by exact fingerprint - anything else still gets blocked.
+project01-git-pg-ops/survive/02-credential-leak.md:github-pat:18
+project01-git-pg-ops/survive/02-credential-leak.md:github-pat:35
+project01-git-pg-ops/survive/02-credential-leak.md:github-pat:36
+project01-git-pg-ops/test-results.txt:github-pat:392
+project01-git-pg-ops/test-results.txt:github-pat:393
